@@ -1,0 +1,33 @@
+# Dependencies & Virtual Environments
+node_modules/
+frontend/node_modules/
+backend/.venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Environment & Secrets
+.env
+*.env.local
+backend/.env
+frontend/.env
+*wallet*.zip
+ewallet.pem
+cwallet.sso
+
+# Databases & Media Uploads
+*.sqlite3
+*.sqlite
+*.db
+storage/
+backend/media/
+backend/staticfiles/
+
+# Build & Tool Artifacts
+dist/
+frontend/dist/
+.playwright-cli/
+KOMETA_FULLSTACK_DEPLOYMENT_READY.zip
+.DS_Store
