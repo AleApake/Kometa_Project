@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api } from '../services/api';
+import { api, resolveMediaSrc } from '../services/api';
 import { useApp } from '../contexts/AppContext';
 import { useAuth } from '../contexts/AuthContext';
 import { tr } from '../utils/i18n';
@@ -169,7 +169,7 @@ export const AdminKbomPage: React.FC = () => {
                 onClick={() => navigate(`/kbom/${o.slug}`)}
               >
                 <span className="logo-prev" style={{ width: 48, height: 48, fontSize: 12 }}>
-                  {o.logoUrl ? <img src={o.logoUrl} alt={o.short} /> : o.short}
+                  {resolveMediaSrc(o.logoUrl) ? <img src={resolveMediaSrc(o.logoUrl)!} alt={o.short} /> : o.short}
                 </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -410,7 +410,7 @@ export const KbomDetailPage: React.FC = () => {
           <div className="card card-p" style={{ marginBottom: 16 }}>
             <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
               <div className="logo-prev">
-                {org.logoUrl ? <img src={org.logoUrl} alt={org.short} /> : org.short}
+                {resolveMediaSrc(org.logoUrl) ? <img src={resolveMediaSrc(org.logoUrl)!} alt={org.short} /> : org.short}
               </div>
               <div style={{ flex: 1 }}>
                 <h3 style={{ fontSize: 17, fontWeight: 800 }}>{org.name}</h3>

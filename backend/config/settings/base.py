@@ -1,6 +1,5 @@
 import os
 import secrets
-import ssl
 from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlparse
@@ -29,17 +28,17 @@ QR_HMAC_SECRET = os.environ.get("QR_HMAC_SECRET") or secrets.token_urlsafe(32)
 
 DEBUG = os.environ.get("DEBUG", "False").lower() == "true"
 
-FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173").strip().rstrip("/")
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "https://kometa-nine.vercel.app").strip().rstrip("/")
 BACKEND_URL = os.environ.get("BACKEND_URL", "").strip().rstrip("/")
 
 ALLOWED_HOSTS = _env_list("ALLOWED_HOSTS", "localhost,127.0.0.1")
-_render_host = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
-if _render_host and _render_host not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append(_render_host)
 if BACKEND_URL:
     _backend_host = urlparse(BACKEND_URL).hostname
     if _backend_host and _backend_host not in ALLOWED_HOSTS:
         ALLOWED_HOSTS.append(_backend_host)
+
+USE_X_FORWARDED_HOST = True
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -97,7 +96,7 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
-# === Database Configuration (Layerbase MariaDB 10.11 / Offline CI SQLite Test Only) ===
+# === Database Configuration (Local Laptop MariaDB Server / Offline CI Test Only) ===
 if os.environ.get("DJANGO_TEST_SQLITE") == "1":
     DATABASES = {
         "default": {
@@ -117,46 +116,22 @@ else:
 
     _db_connect_timeout = int(os.environ.get("DB_CONNECT_TIMEOUT", "10"))
     _db_conn_max_age = int(os.environ.get("DB_CONN_MAX_AGE", "60"))
-    _db_options: dict = {
-        "charset": "utf8mb4",
-        "connect_timeout": _db_connect_timeout,
-        "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
-    }
-
-    _db_ssl_mode = os.environ.get("DB_SSL_MODE", "").strip().lower()
-    _db_ssl_ca = os.environ.get("DB_SSL_CA", "").strip()
-
-    if _db_ssl_mode == "required":
-        # Verify both the certificate chain and the database hostname.
-        # Uses the operating system CA bundle unless DB_SSL_CA provides
-        # a provider-specific CA certificate file.
-        _db_ssl_context = ssl.create_default_context(
-            cafile=_db_ssl_ca or None
-        )
-        _db_ssl_context.verify_mode = ssl.CERT_REQUIRED
-        _db_ssl_context.check_hostname = True
-        _db_options["ssl"] = _db_ssl_context
-    elif _db_ssl_mode == "preferred":
-        # Kept for local compatibility; production settings reject this mode.
-        _db_options["ssl"] = ssl.create_default_context(
-            cafile=_db_ssl_ca or None
-        )
-    elif _db_ssl_mode not in {"", "disabled"}:
-        raise ValueError(
-            "DB_SSL_MODE must be 'required', 'preferred', or 'disabled'."
-        )
 
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.mysql",
-            "NAME": os.environ.get("DB_NAME", "kometa_db"),
+            "NAME": os.environ.get("DB_NAME", "kometa"),
             "USER": os.environ.get("DB_USER", "kometa_django"),
             "PASSWORD": os.environ.get("DB_PASSWORD", ""),
             "HOST": os.environ.get("DB_HOST", "127.0.0.1"),
             "PORT": os.environ.get("DB_PORT", "3306"),
             "CONN_MAX_AGE": _db_conn_max_age,
             "CONN_HEALTH_CHECKS": True,
-            "OPTIONS": _db_options,
+            "OPTIONS": {
+                "charset": "utf8mb4",
+                "connect_timeout": _db_connect_timeout,
+                "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
+            },
         }
     }
 
@@ -180,26 +155,6 @@ STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
-
-STORAGE_BACKEND = os.environ.get("STORAGE_BACKEND", "local").lower()
-if STORAGE_BACKEND == "s3":
-    STORAGES = {
-        "default": {
-            "BACKEND": "storages.backends.s3.S3Storage",
-            "OPTIONS": {
-                "access_key": os.environ.get("AWS_ACCESS_KEY_ID", ""),
-                "secret_key": os.environ.get("AWS_SECRET_ACCESS_KEY", ""),
-                "bucket_name": os.environ.get("AWS_STORAGE_BUCKET_NAME", ""),
-                "endpoint_url": os.environ.get("AWS_S3_ENDPOINT_URL") or None,
-                "region_name": os.environ.get("AWS_S3_REGION_NAME", "ap-southeast-1"),
-                "default_acl": "private",
-                "querystring_auth": True,
-            },
-        },
-        "staticfiles": {
-            "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
-        },
-    }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -229,37 +184,34 @@ SIMPLE_JWT = {
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "KOMETA API — Universitas Budi Luhur",
-    "DESCRIPTION": "REST API Sistem Korespondensi & Persetujuan Organisasi Kemahasiswaan (KBOM).",
+    "DESCRIPTION": "REST API Sistem Korespondensi & Administrasi Organisasi Kemahasiswaan (KBOM).",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
 }
 
+# Strict CORS & CSRF — never use wildcard '*'
 CORS_ALLOW_ALL_ORIGINS = False
-CORS_ALLOWED_ORIGINS = _env_list(
-    "CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:3000"
-)
+CORS_ALLOWED_ORIGINS = _env_list("CORS_ALLOWED_ORIGINS", "")
 _fe_origin = _origin(FRONTEND_URL)
 if _fe_origin and _fe_origin not in CORS_ALLOWED_ORIGINS:
     CORS_ALLOWED_ORIGINS.append(_fe_origin)
 CORS_ALLOW_CREDENTIALS = True
+CORS_EXPOSE_HEADERS = ["Content-Disposition"]
 
-CSRF_TRUSTED_ORIGINS = _env_list(
-    "CSRF_TRUSTED_ORIGINS", "http://localhost:5173,http://localhost:3000"
-)
+CSRF_TRUSTED_ORIGINS = _env_list("CSRF_TRUSTED_ORIGINS", "")
 if _fe_origin and _fe_origin not in CSRF_TRUSTED_ORIGINS:
     CSRF_TRUSTED_ORIGINS.append(_fe_origin)
 _be_origin = _origin(BACKEND_URL)
 if _be_origin and _be_origin not in CSRF_TRUSTED_ORIGINS:
     CSRF_TRUSTED_ORIGINS.append(_be_origin)
 
-# === Celery & Redis ===
+# === Celery & Email Outbox (SMTP) ===
 CELERY_BROKER_URL = os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0")
 CELERY_RESULT_BACKEND = CELERY_BROKER_URL
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_TASK_ALWAYS_EAGER = os.environ.get("CELERY_TASK_ALWAYS_EAGER", "True").lower() == "true"
 
-# === Email Outbox (SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASS / SMTP_FROM) ===
 EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
 EMAIL_HOST = os.environ.get("SMTP_HOST") or os.environ.get("EMAIL_HOST", "smtp.gmail.com")
 EMAIL_PORT = int(os.environ.get("SMTP_PORT") or os.environ.get("EMAIL_PORT", "587"))

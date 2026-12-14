@@ -10,6 +10,7 @@ import {
   waitingOnUser,
 } from './workflow';
 import { extractTokenFromQrPayload } from './qr';
+import { normalizeApiBase, resolveMediaUrl } from './url';
 import type { Letter, User } from '../types/kometa';
 
 test('renderTemplateBodyText substitutes all KBOM template placeholders safely', () => {
@@ -200,3 +201,18 @@ test('extractTokenFromQrPayload parses public verification URLs and raw codes', 
   );
   assert.equal(extractTokenFromQrPayload('SG-L101'), 'SG-L101');
 });
+
+test('normalizeApiBase & resolveMediaUrl handle Cloudflare Tunnel URLs with or without /api', () => {
+  assert.equal(normalizeApiBase(undefined), '/api');
+  assert.equal(normalizeApiBase('https://kometa-api.trycloudflare.com/'), 'https://kometa-api.trycloudflare.com/api');
+  assert.equal(normalizeApiBase('https://kometa-api.trycloudflare.com/api/'), 'https://kometa-api.trycloudflare.com/api');
+  assert.equal(
+    resolveMediaUrl('/media/org_logos/himti.png', 'https://kometa-api.trycloudflare.com/api'),
+    'https://kometa-api.trycloudflare.com/media/org_logos/himti.png'
+  );
+  assert.equal(
+    resolveMediaUrl('https://kometa-api.trycloudflare.com/media/org_logos/himti.png', '/api'),
+    'https://kometa-api.trycloudflare.com/media/org_logos/himti.png'
+  );
+});
+

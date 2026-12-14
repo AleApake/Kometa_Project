@@ -86,12 +86,7 @@ export const LoginPage: React.FC = () => {
             </div>
           </div>
 
-          <h2>Korespondensi &amp; Persetujuan KBOM Terintegrasi</h2>
-          <p>
-            Sistem resmi pengelolaan surat menyurat organisasi kemahasiswaan (Himpunan, BEM Fakultas, UKM,
-            dan Komunitas) dengan alur persetujuan berjenjang, nomor surat otomatis, dan tanda tangan QR
-            terverifikasi.
-          </p>
+          <h2>Sistem korespondensi &amp; administrasi organisasi kemahasiswaan Universitas Budi Luhur.</h2>
 
           {needsSetup && (
             <div

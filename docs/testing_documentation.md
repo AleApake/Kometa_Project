@@ -58,9 +58,10 @@ Pengujian tampilan dan alur multi-role interaktif dijalankan menggunakan `playwr
 
 ## 4. Pemisahan Tes yang Membutuhkan Kredensial Eksternal
 
-| Komponen | Pengujian Otomatis Lokal | Pengujian Membutuhkan Kredensial / Infra User |
+| Komponen | Pengujian Otomatis Lokal | Pengujian Membutuhkan Lingkungan Laptop / Jaringan Eksternal |
 |---|---|---|
-| ORM, Migrations, RBAC, Workflow, QR, PDF, Excel | Teruji via Django Test Runner (SQLite test DB) & Node live backend | Pengujian end-to-end langsung terhadap instance **Layerbase MariaDB 10.11** (`cedar.cloud.layerbase.dev:31262`) dan bucket **S3/R2** |
+| ORM, Migrations, RBAC, Workflow, QR, PDF, Excel | Teruji via Django Test Runner (`DJANGO_TEST_SQLITE=1`) & Node live preview | Migrasi & CRUD langsung terhadap **MariaDB Server lokal** (`127.0.0.1:3306`, db `kometa`) di laptop Anda |
 | Email Outbox & Idempotency | Teruji via Django `locmem` & simulasi exception SMTP | Pengiriman inbox nyata via **Gmail SMTP** (`jalerbelajar@gmail.com` + App Password) |
-| Production Hosting | Vite production build & Gunicorn config diverifikasi lokal | Live deployment ke **Vercel** (`https://kometa-nine.vercel.app`) & **Render** |
+| Koneksi Publik & Multi-Perangkat | Unit test `normalizeApiBase`/`resolveMediaUrl` & Vite build lokal | Pengujian nyata **Cloudflare Tunnel** + **Vercel** (`https://kometa-nine.vercel.app`) dari smartphone/jaringan berbeda |
+
 

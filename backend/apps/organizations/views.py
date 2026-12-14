@@ -71,6 +71,9 @@ class OrganizationSerializer(serializers.ModelSerializer):
 
     def get_logoUrl(self, obj):
         if obj.logo:
+            req = self.context.get("request")
+            if req:
+                return req.build_absolute_uri(obj.logo.url)
             return obj.logo.url
         return None
 

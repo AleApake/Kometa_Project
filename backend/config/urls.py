@@ -1,5 +1,7 @@
+from django.conf import settings
 from django.db import connections
-from django.urls import path
+from django.urls import path, re_path
+from django.views.static import serve
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 from rest_framework import permissions, status
 from rest_framework.response import Response
@@ -142,4 +144,11 @@ urlpatterns = [
     path("api/analytics/overview/", AnalyticsOverviewView.as_view(), name="analytics-overview"),
     path("api/analytics/export/pdf/", AnalyticsExportPDFView.as_view(), name="analytics-pdf"),
     path("api/analytics/export/xlsx/", AnalyticsExportXLSXView.as_view(), name="analytics-xlsx"),
+    # Public organization logos served safely even when DEBUG=False behind Cloudflare Tunnel.
+    # Letter attachments stay strictly behind authenticated /api/letters/<slug>/attachments/<id>/download/.
+    re_path(
+        r"^media/org_logos/(?P<path>.*)$",
+        serve,
+        {"document_root": settings.MEDIA_ROOT / "org_logos"},
+    ),
 ]

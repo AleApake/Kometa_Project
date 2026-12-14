@@ -1,6 +1,6 @@
 import React from 'react';
 import { useApp } from '../contexts/AppContext';
-import { api } from '../services/api';
+import { api, resolveMediaSrc } from '../services/api';
 import { buildVerifyUrl } from '../utils/qr';
 import {
   computeHariRange,
@@ -229,7 +229,7 @@ export const PaperSheet: React.FC<PaperSheetProps> = ({ letter, org: orgProp, pr
         <div className="p-sheet-tag">Halaman 1 · Surat Resmi</div>
         <header className="p-kop">
           <div className="p-logo">
-            {org?.logoUrl ? <img src={org.logoUrl} alt={org.short} /> : org?.short || 'KBOM'}
+            {resolveMediaSrc(org?.logoUrl) ? <img src={resolveMediaSrc(org?.logoUrl)!} alt={org?.short || 'KBOM'} /> : org?.short || 'KBOM'}
           </div>
           <div className="p-org">
             <h4>{(org?.name || letter.orgName || 'ORGANISASI KEMAHASISWAAN').toUpperCase()}</h4>

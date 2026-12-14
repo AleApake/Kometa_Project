@@ -20,8 +20,14 @@ import type {
   VerifyPublicResult,
 } from '../types/kometa';
 
+import { normalizeApiBase, resolveMediaUrl } from '../utils/url';
+
 const RAW_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '/api';
-export const API_BASE = RAW_BASE.replace(/\/+$/, '');
+export const API_BASE = normalizeApiBase(RAW_BASE);
+
+export function resolveMediaSrc(url: string | null | undefined): string | null {
+  return resolveMediaUrl(url, API_BASE);
+}
 
 // Strict security policy: JWT tokens stay strictly in JS memory, never in localStorage/sessionStorage.
 let memAccessToken: string | null = null;
@@ -107,10 +113,18 @@ export async function apiRequest<T>(
     headers.set('Authorization', `Bearer ${memAccessToken}`);
   }
 
-  const res = await fetch(`${API_BASE}${cleanPath}`, {
-    ...options,
-    headers,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${cleanPath}`, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      'Tidak dapat terhubung ke backend KOMETA. Pastikan server Django & Cloudflare Tunnel aktif serta koneksi internet stabil.'
+    );
+  }
 
   if (
     res.status === 401 &&
@@ -130,6 +144,13 @@ export async function apiRequest<T>(
     return undefined as T;
   }
 
+  if (res.status === 502 || res.status === 503 || res.status === 504) {
+    throw new ApiError(
+      res.status,
+      `Backend Django tidak merespons melalui tunnel (HTTP ${res.status}). Periksa apakah server Django dan MariaDB di laptop aktif.`
+    );
+  }
+
   const contentType = res.headers.get('content-type') || '';
   const data = contentType.includes('application/json') ? await res.json().catch(() => null) : await res.text().catch(() => '');
 
@@ -145,13 +166,21 @@ export async function downloadProtectedFile(path: string, fallbackFilename: stri
   if (memAccessToken) {
     headers.set('Authorization', `Bearer ${memAccessToken}`);
   }
-  let res = await fetch(`${API_BASE}${cleanPath}`, { headers });
-  if (res.status === 401 && memRefreshToken) {
-    const refreshed = await tryRefreshAccessToken();
-    if (refreshed) {
-      headers.set('Authorization', `Bearer ${refreshed}`);
-      res = await fetch(`${API_BASE}${cleanPath}`, { headers });
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${cleanPath}`, { headers });
+    if (res.status === 401 && memRefreshToken) {
+      const refreshed = await tryRefreshAccessToken();
+      if (refreshed) {
+        headers.set('Authorization', `Bearer ${refreshed}`);
+        res = await fetch(`${API_BASE}${cleanPath}`, { headers });
+      }
     }
+  } catch {
+    throw new ApiError(
+      0,
+      'Gagal mengunduh file karena koneksi ke backend KOMETA terputus. Periksa backend & tunnel Anda.'
+    );
   }
   if (!res.ok) {
     const txt = await res.text().catch(() => '');

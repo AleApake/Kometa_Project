@@ -1,27 +1,27 @@
-# KOMETA — Deployment & Acceptance Checklist (Layerbase MariaDB + Render + Vercel)
+# KOMETA — Checklist Revisi, Deployment & Pengujian 15 Poin
 
-## 1. Kelengkapan Artefak Paket
-- [x] Frontend React + Vite terpisah (`frontend/`) siap deploy ke Vercel (`vercel.json`, `.env.example`, `package.json`)
-- [x] Backend Django + DRF terpisah (`backend/`) siap deploy ke Render (`requirements.txt`, `build.sh`, `render.yaml`, `.env.example`)
-- [x] Konfigurasi & DDL **Layerbase MariaDB 10.11** (`database/erd/kometa_erd.mmd`, `database/mariadb/01_init.sql`) tanpa sisa konfigurasi Oracle
-- [x] Django ORM & Migrations (`backend/apps/*/migrations/`) kompatibel penuh dengan MariaDB 10.11 (`utf8mb4`, `STRICT_TRANS_TABLES`)
-- [x] Zero seed data & clean initialization (tanpa akun demo, password default, maupun data dummy)
-- [x] Dokumentasi lengkap di `docs/` (termasuk `deployment_layerbase.md`, `deployment_render.md`, `deployment_vercel.md`, `environment_variables.md`) + `README.md`
+## 1. Kelengkapan Artefak & Konfigurasi
+- [x] Frontend React + Vite + TypeScript siap deploy ke Vercel (`frontend/vercel.json`, `frontend/.env.example`)
+- [x] Teks halaman login diperbarui sesuai permintaan tanpa mengubah elemen visual lainnya
+- [x] Backend Django + DRF dikonfigurasi untuk laptop pribadi (`PyMySQL`, `waitress`/`gunicorn`, `backend/.env.example`)
+- [x] Konfigurasi & SQL inisialisasi MariaDB lokal (`database/mariadb/01_init.sql` untuk database `kometa` & user `kometa_django`)
+- [x] Konfigurasi `CORS_ALLOWED_ORIGINS` ketat (`https://kometa-nine.vercel.app`), `CSRF_TRUSTED_ORIGINS`, `CORS_EXPOSE_HEADERS=['Content-Disposition']`, serta header `X-Forwarded-Proto` untuk Cloudflare Tunnel
+- [x] Template & panduan Cloudflare Tunnel (`backend/cloudflared-config.example.yml`, `docs/deployment_cloudflare_tunnel.md`)
+- [x] Zero seed data & clean initialization (tidak ada akun demo/dummy atau secret tertanam di kode)
 
-## 2. Verifikasi Fungsional & Keamanan
-- [x] RBAC ketat sisi server (Admin, Pejabat Kampus, KBOM Sekretaris/Ketua/Ketupel) + proteksi IDOR
-- [x] Bootstrap Admin pertama atomik (`POST /api/auth/bootstrap-admin/`) yang otomatis terkunci permanen setelah Admin pertama terdaftar
-- [x] Workflow dinamis per kategori organisasi (`Himpunan`, `BEM Fakultas`, `UKM`, `Komunitas`), jenis surat, serta mode `sequential` / `parallel`
-- [x] Nomor surat sekuensial bebas duplikat (`transaction.atomic()` + `select_for_update()`)
-- [x] Email SMTP outbox + idempotency key (`SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM`)
-- [x] QR Code unik per pejabat (`ApprovalQRCode`) & QR Verifikasi Final (`FinalVerification` token acak + HMAC)
-- [x] `production.py` mewajibkan `DJANGO_SECRET_KEY`, `JWT_SECRET`, `QR_HMAC_SECRET`, dan melarang `DB_HOST=localhost`
-
-## 3. Verifikasi Saat Deploy Production (Wajib Diisi & Diuji di Render/Vercel/Layerbase)
-- [ ] Isi `DB_PASSWORD` (Layerbase user `kometa_django`) dan `SMTP_PASS` (Gmail App Password `jalerbelajar@gmail.com`) di **Render Dashboard -> Environment**
-- [ ] Verifikasi `DJANGO_SECRET_KEY`, `JWT_SECRET`, dan `QR_HMAC_SECRET` ter-generate/terisi di Render Environment
-- [ ] Deploy Web Service Render (`./build.sh` -> `gunicorn`), catat URL publik Render, lalu isi `BACKEND_URL` di Render
-- [ ] Uji endpoint `https://<backend-render>/api/health/` mengembalikan `{"status": "ok", "database": true, "engine": "mysql"}`
-- [ ] Pasang `VITE_API_BASE_URL=https://<backend-render>/api` pada Vercel Project (`https://kometa-nine.vercel.app`) dan hubungkan ke repository GitHub baru, lalu **Redeploy**
-- [ ] Buka `https://kometa-nine.vercel.app`, buat akun Admin pertama, uji CRUD, pengajuan & persetujuan surat, QR scan, email SMTP nyata, upload/download dokumen, serta persistensi setelah restart Render
-- [ ] *(Opsional disarankan)* Aktifkan `STORAGE_BACKEND=s3` (Cloudflare R2 / AWS S3) untuk penyimpanan lampiran permanen melampaui redeploy Render
+## 2. Checklist Pengujian Wajib 15 Poin (Jalankan di Laptop + Perangkat Eksternal)
+- [ ] **1.** Backend Django berjalan stabil di laptop pribadi (`127.0.0.1:8000`)
+- [ ] **2.** Django berhasil terhubung ke MariaDB lokal (`kometa` di `127.0.0.1:3306`) via `python manage.py check --database default`
+- [ ] **3.** `python manage.py migrate` & `init_reference_data` berhasil; seluruh 27 tabel & foreign key terverifikasi di phpMyAdmin
+- [ ] **4.** Endpoint `http://127.0.0.1:8000/api/health/` mengembalikan `{"status": "ok", "database": true, "engine": "mysql"}`
+- [ ] **5.** Cloudflare Tunnel (`cloudflared`) aktif dan terhubung ke `http://127.0.0.1:8000`
+- [ ] **6.** Endpoint `https://<URL-TUNNEL>/api/health/` dapat diakses melalui HTTPS publik
+- [ ] **7.** Frontend Vercel (`https://kometa-nine.vercel.app`) terhubung ke API via `VITE_API_BASE_URL` tanpa error CORS/CSRF/`Failed to fetch`
+- [ ] **8.** Login & bootstrap Admin pertama berhasil (JWT tersimpan aman di memori, refresh token berjalan)
+- [ ] **9.** Logout berhasil dan sesi terhapus bersih
+- [ ] **10.** Seluruh fitur master data, pengajuan surat, revisi, dan persetujuan berjenjang berfungsi serta tersimpan di MariaDB
+- [ ] **11.** QR verifikasi (per pejabat & final) terbit dan dapat diverifikasi publik di `#/verifikasi`
+- [ ] **12.** Upload lampiran/logo dan download dokumen PDF/lampiran berfungsi lintas perangkat
+- [ ] **13.** Notifikasi in-app dan email SMTP outbox berjalan sesuai konfigurasi
+- [ ] **14.** Aplikasi dapat dibuka dan dioperasikan dari smartphone maupun laptop lain
+- [ ] **15.** Pengujian dilakukan melalui jaringan internet berbeda (mis. data seluler HP, bukan hanya Wi-Fi/localhost laptop)
