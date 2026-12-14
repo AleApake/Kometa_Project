@@ -30,7 +30,7 @@ services:
       - key: CSRF_TRUSTED_ORIGINS
         value: https://kometa-nine.vercel.app
       - key: DB_NAME
-        value: kometa_db
+        value: kometa
       - key: DB_USER
         value: kometa_django
       - key: DB_PASSWORD
