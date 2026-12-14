@@ -1,5 +1,6 @@
 import os
 import secrets
+import ssl
 from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlparse
@@ -124,10 +125,26 @@ else:
 
     _db_ssl_mode = os.environ.get("DB_SSL_MODE", "").strip().lower()
     _db_ssl_ca = os.environ.get("DB_SSL_CA", "").strip()
-    if _db_ssl_ca:
-        _db_options["ssl"] = {"ca": _db_ssl_ca}
-    elif _db_ssl_mode in {"required", "preferred"}:
-        _db_options["ssl"] = {"check_hostname": False}
+
+    if _db_ssl_mode == "required":
+        # Verify both the certificate chain and the database hostname.
+        # Uses the operating system CA bundle unless DB_SSL_CA provides
+        # a provider-specific CA certificate file.
+        _db_ssl_context = ssl.create_default_context(
+            cafile=_db_ssl_ca or None
+        )
+        _db_ssl_context.verify_mode = ssl.CERT_REQUIRED
+        _db_ssl_context.check_hostname = True
+        _db_options["ssl"] = _db_ssl_context
+    elif _db_ssl_mode == "preferred":
+        # Kept for local compatibility; production settings reject this mode.
+        _db_options["ssl"] = ssl.create_default_context(
+            cafile=_db_ssl_ca or None
+        )
+    elif _db_ssl_mode not in {"", "disabled"}:
+        raise ValueError(
+            "DB_SSL_MODE must be 'required', 'preferred', or 'disabled'."
+        )
 
     DATABASES = {
         "default": {
