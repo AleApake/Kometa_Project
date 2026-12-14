@@ -60,6 +60,7 @@ Pengujian tampilan dan alur multi-role interaktif dijalankan menggunakan `playwr
 
 | Komponen | Pengujian Otomatis Lokal | Pengujian Membutuhkan Kredensial / Infra User |
 |---|---|---|
-| ORM, Migrations, RBAC, Workflow, QR, PDF, Excel | Teruji via Django Test Runner (SQLite test DB) & Node live backend | Pengujian end-to-end langsung terhadap instance **MariaDB 10.11** lokal, **Oracle OCI** (Wallet/TLS), dan **S3/OCI Bucket** |
-| Email Outbox & Idempotency | Teruji via Django `locmem` & simulasi exception SMTP | Pengiriman inbox nyata via server **SMTP** produksi Anda |
-| Production Hosting | Vite production build & Gunicorn config diverifikasi lokal | Live deployment ke **Vercel** & **Render** menggunakan akun cloud Anda |
+| ORM, Migrations, RBAC, Workflow, QR, PDF, Excel | Teruji via Django Test Runner (SQLite test DB) & Node live backend | Pengujian end-to-end langsung terhadap instance **Layerbase MariaDB 10.11** (`cedar.cloud.layerbase.dev:31262`) dan bucket **S3/R2** |
+| Email Outbox & Idempotency | Teruji via Django `locmem` & simulasi exception SMTP | Pengiriman inbox nyata via **Gmail SMTP** (`jalerbelajar@gmail.com` + App Password) |
+| Production Hosting | Vite production build & Gunicorn config diverifikasi lokal | Live deployment ke **Vercel** (`https://kometa-nine.vercel.app`) & **Render** |
+

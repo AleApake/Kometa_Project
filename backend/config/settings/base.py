@@ -2,6 +2,7 @@ import os
 import secrets
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 
@@ -14,12 +15,30 @@ def _env_list(name: str, default: str = "") -> list[str]:
     return [item.strip() for item in raw.split(",") if item.strip()]
 
 
+def _origin(url: str) -> str:
+    parsed = urlparse(url.strip())
+    if parsed.scheme and parsed.netloc:
+        return f"{parsed.scheme}://{parsed.netloc}"
+    return ""
+
+
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or secrets.token_urlsafe(50)
+JWT_SECRET = os.environ.get("JWT_SECRET") or SECRET_KEY
 QR_HMAC_SECRET = os.environ.get("QR_HMAC_SECRET") or secrets.token_urlsafe(32)
 
 DEBUG = os.environ.get("DEBUG", "False").lower() == "true"
+
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173").strip().rstrip("/")
+BACKEND_URL = os.environ.get("BACKEND_URL", "").strip().rstrip("/")
+
 ALLOWED_HOSTS = _env_list("ALLOWED_HOSTS", "localhost,127.0.0.1")
-FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173").rstrip("/")
+_render_host = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
+if _render_host and _render_host not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(_render_host)
+if BACKEND_URL:
+    _backend_host = urlparse(BACKEND_URL).hostname
+    if _backend_host and _backend_host not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_backend_host)
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -77,7 +96,7 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
-# === Database Configuration (MariaDB dev / Oracle OCI prod / Offline test SQLite) ===
+# === Database Configuration (Layerbase MariaDB 10.11 / Offline CI SQLite Test Only) ===
 if os.environ.get("DJANGO_TEST_SQLITE") == "1":
     DATABASES = {
         "default": {
@@ -88,49 +107,41 @@ if os.environ.get("DJANGO_TEST_SQLITE") == "1":
         }
     }
 else:
-    DB_ENGINE = os.environ.get("DB_ENGINE", "mariadb").lower()
-    if DB_ENGINE == "oracle":
-        oracle_options = {}
-        wallet_dir = os.environ.get("ORACLE_WALLET_DIR", "").strip()
-        if wallet_dir:
-            oracle_options["config_dir"] = wallet_dir
-            oracle_options["wallet_location"] = wallet_dir
-            wallet_pw = os.environ.get("ORACLE_WALLET_PASSWORD", "").strip()
-            if wallet_pw:
-                oracle_options["wallet_password"] = wallet_pw
-        DATABASES = {
-            "default": {
-                "ENGINE": "django.db.backends.oracle",
-                "NAME": os.environ.get("ORACLE_DSN", ""),
-                "USER": os.environ.get("ORACLE_USER", ""),
-                "PASSWORD": os.environ.get("ORACLE_PASSWORD", ""),
-                "OPTIONS": oracle_options,
-            }
-        }
-    else:
-        try:
-            import MySQLdb  # noqa: F401
-        except ImportError:
-            try:
-                import pymysql
+    try:
+        import MySQLdb  # noqa: F401
+    except ImportError:
+        import pymysql
 
-                pymysql.install_as_MySQLdb()
-            except ImportError:
-                pass
-        DATABASES = {
-            "default": {
-                "ENGINE": "django.db.backends.mysql",
-                "NAME": os.environ.get("DB_NAME", "kometa_db"),
-                "USER": os.environ.get("DB_USER", "kometa_app"),
-                "PASSWORD": os.environ.get("DB_PASSWORD", ""),
-                "HOST": os.environ.get("DB_HOST", "127.0.0.1"),
-                "PORT": os.environ.get("DB_PORT", "3306"),
-                "OPTIONS": {
-                    "charset": "utf8mb4",
-                    "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
-                },
-            }
+        pymysql.install_as_MySQLdb()
+
+    _db_connect_timeout = int(os.environ.get("DB_CONNECT_TIMEOUT", "10"))
+    _db_conn_max_age = int(os.environ.get("DB_CONN_MAX_AGE", "60"))
+    _db_options: dict = {
+        "charset": "utf8mb4",
+        "connect_timeout": _db_connect_timeout,
+        "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
+    }
+
+    _db_ssl_mode = os.environ.get("DB_SSL_MODE", "").strip().lower()
+    _db_ssl_ca = os.environ.get("DB_SSL_CA", "").strip()
+    if _db_ssl_ca:
+        _db_options["ssl"] = {"ca": _db_ssl_ca}
+    elif _db_ssl_mode in {"required", "preferred"}:
+        _db_options["ssl"] = {"check_hostname": False}
+
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.mysql",
+            "NAME": os.environ.get("DB_NAME", "kometa_db"),
+            "USER": os.environ.get("DB_USER", "kometa_django"),
+            "PASSWORD": os.environ.get("DB_PASSWORD", ""),
+            "HOST": os.environ.get("DB_HOST", "127.0.0.1"),
+            "PORT": os.environ.get("DB_PORT", "3306"),
+            "CONN_MAX_AGE": _db_conn_max_age,
+            "CONN_HEALTH_CHECKS": True,
+            "OPTIONS": _db_options,
         }
+    }
 
 AUTH_USER_MODEL = "accounts.User"
 
@@ -142,7 +153,7 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 LANGUAGE_CODE = "id"
-TIME_ZONE = "Asia/Jakarta"
+TIME_ZONE = os.environ.get("TIME_ZONE", "Asia/Jakarta")
 USE_I18N = True
 USE_TZ = True
 
@@ -193,6 +204,7 @@ SIMPLE_JWT = {
     "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": False,
+    "SIGNING_KEY": JWT_SECRET,
     "AUTH_HEADER_TYPES": ("Bearer",),
     "USER_ID_FIELD": "id",
     "USER_ID_CLAIM": "user_id",
@@ -209,26 +221,37 @@ CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOWED_ORIGINS = _env_list(
     "CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:3000"
 )
+_fe_origin = _origin(FRONTEND_URL)
+if _fe_origin and _fe_origin not in CORS_ALLOWED_ORIGINS:
+    CORS_ALLOWED_ORIGINS.append(_fe_origin)
 CORS_ALLOW_CREDENTIALS = True
+
 CSRF_TRUSTED_ORIGINS = _env_list(
     "CSRF_TRUSTED_ORIGINS", "http://localhost:5173,http://localhost:3000"
 )
+if _fe_origin and _fe_origin not in CSRF_TRUSTED_ORIGINS:
+    CSRF_TRUSTED_ORIGINS.append(_fe_origin)
+_be_origin = _origin(BACKEND_URL)
+if _be_origin and _be_origin not in CSRF_TRUSTED_ORIGINS:
+    CSRF_TRUSTED_ORIGINS.append(_be_origin)
 
 # === Celery & Redis ===
 CELERY_BROKER_URL = os.environ.get("REDIS_URL", "redis://127.0.0.1:6379/0")
 CELERY_RESULT_BACKEND = CELERY_BROKER_URL
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
-CELERY_TASK_ALWAYS_EAGER = os.environ.get("CELERY_TASK_ALWAYS_EAGER", "False").lower() == "true"
+CELERY_TASK_ALWAYS_EAGER = os.environ.get("CELERY_TASK_ALWAYS_EAGER", "True").lower() == "true"
 
-# === Email Outbox (SMTP) ===
+# === Email Outbox (SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASS / SMTP_FROM) ===
 EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
-EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.gmail.com")
-EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
-EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "True").lower() == "true"
-EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
-EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
-DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "KOMETA <noreply@kampus.example>")
+EMAIL_HOST = os.environ.get("SMTP_HOST") or os.environ.get("EMAIL_HOST", "smtp.gmail.com")
+EMAIL_PORT = int(os.environ.get("SMTP_PORT") or os.environ.get("EMAIL_PORT", "587"))
+EMAIL_USE_TLS = (os.environ.get("SMTP_USE_TLS") or os.environ.get("EMAIL_USE_TLS", "True")).lower() == "true"
+EMAIL_USE_SSL = (os.environ.get("SMTP_USE_SSL") or os.environ.get("EMAIL_USE_SSL", "False")).lower() == "true"
+EMAIL_HOST_USER = os.environ.get("SMTP_USER") or os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("SMTP_PASS") or os.environ.get("EMAIL_HOST_PASSWORD", "")
+DEFAULT_FROM_EMAIL = os.environ.get("SMTP_FROM") or os.environ.get("DEFAULT_FROM_EMAIL", "KOMETA UBL <noreply@example.com>")
+EMAIL_TIMEOUT = int(os.environ.get("SMTP_TIMEOUT", "15"))
 
 # === File Upload Security Constraints ===
 KOMETA_MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB

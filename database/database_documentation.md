@@ -1,10 +1,9 @@
-# KOMETA Relational Database Documentation
+# KOMETA Relational Database Documentation (Layerbase MariaDB 10.11)
 
-## 1. Engine Strategy (Environment-Driven)
-KOMETA enforces strict separation between development and production databases via Django ORM (`DB_ENGINE` environment variable):
-- **Development (`DB_ENGINE=mariadb`)**: MariaDB 10.11 (`django.db.backends.mysql` via `mysqlclient` / `PyMySQL` shim), UTF-8 (`utf8mb4`), strict mode enabled.
-- **Production (`DB_ENGINE=oracle`)**: Oracle Database on Oracle Cloud Infrastructure (OCI), using `django.db.backends.oracle` powered by `oracledb` (Thin Mode or Thick Mode with OCI Wallet/mTLS).
-- **Offline Unit Testing (`DJANGO_TEST_SQLITE=1`)**: Used strictly for CI/sandbox automated unit test runs when a live MariaDB/Oracle daemon is absent. Production explicitly rejects SQLite in `config/settings/production.py`.
+## 1. Engine Strategy
+KOMETA menggunakan **MariaDB 10.11 (Layerbase)** melalui Django ORM (`django.db.backends.mysql` dengan driver `PyMySQL` + `cryptography`), charset `utf8mb4`, `STRICT_TRANS_TABLES`, `DB_CONNECT_TIMEOUT=10`, `DB_CONN_MAX_AGE=60`, `CONN_HEALTH_CHECKS=True`, dan `TIME_ZONE=Asia/Jakarta`:
+- **Production / Staging (Render -> Layerbase)**: MariaDB 10.11 pada `cedar.cloud.layerbase.dev:31262`, database `kometa_db`, user `kometa_django`, password disuntikkan melalui environment variable `DB_PASSWORD`. `production.py` menolak `DB_HOST=localhost`/`127.0.0.1`.
+- **Offline Automated Test (`DJANGO_TEST_SQLITE=1`)**: Digunakan **hanya** untuk menjalankan test suite otomatis di lingkungan CI/kontainer tanpa daemon MariaDB aktif.
 
 ## 2. Entity Inventory (27 Models)
 1. `Role` (`km_role`): `admin`, `pejabat`, `kbom`.
@@ -14,7 +13,7 @@ KOMETA enforces strict separation between development and production databases v
 5. `OrganizationMember` (`km_org_member`): Roster linked optionally to a `User` account (`Ketua Umum`, `Sekretaris Umum`, `Ketua Pelaksana`, `Sekretaris Pelaksana`, `Anggota`).
 6. `CampusUnit` (`km_unit`): Faculties, Directorates, Bureaus, Lembaga Kemahasiswaan, Pembina.
 7. `CampusOfficial` (`km_official`): Campus officials holding signing or Tertuju authority.
-8. `LetterTemplate` (`km_template`): 9 official KBOM letter types (`I`, `P`, `N`, `S`, `E`, `R`, `T`, `H`, `U`) + admin-added templates.
+8. `LetterTemplate` (`km_template`): Official KBOM letter types (`I`, `P`, `N`, `S`, `E`, `R`, `T`, `H`, `U`) + admin-added templates.
 9. `TemplateField` (`km_tpl_field`): Dynamic custom fields (`fields`) and letter-specific questions (`questions`).
 10. `ApprovalWorkflow` (`km_workflow`): Per-org (and category default) chain + `allowed_target_ids` + per-type BEM U overrides.
 11. `ApprovalWorkflowStage` (`km_wf_stage`): Ordered stage supporting `sequential` or `parallel` approval mode.
@@ -22,41 +21,34 @@ KOMETA enforces strict separation between development and production databases v
 13. `Letter` (`km_letter`): Core correspondence entity with unique `nomor`, `status`, `reject_category`, `sekretaris_sig_code`, `supersedes` self-FK.
 14. `LetterContent` (`km_letter_content`): Dynamic JSON `form_data`, `rendered_body`, and `extra_body`.
 15. `LetterAttachment` (`km_attachment`): Persistent file metadata/storage path (`file`) and structured interactive tables (`tabel`).
-16. `LetterNumberSequence` (`km_num_seq`): Row-locked (`SELECT ... FOR UPDATE`) atomic sequence per `(org, year)` or global year counter preventing duplicate `nomor`.
+16. `LetterNumberSequence` (`km_num_seq`): Row-locked (`SELECT ... FOR UPDATE`) atomic sequence per `(org, year)` preventing duplicate `nomor`.
 17. `ApprovalInstance` (`km_apr_inst`): Immutable snapshot created at submission so admin workflow edits never mutate in-flight or historical letters.
 18. `ApprovalStep` (`km_apr_step`): Snapshot stage (`ketupel`, `ketua`, `tahap2`) with `mode` (`sequential`/`parallel`), `status`, `activated_at`, `completed_at`.
 19. `ApprovalDecision` (`km_apr_dec`): Slot decision (`setuju`, `revisi`, `tolak`) with `reject_category`, mandatory note on revise/reject, timestamp, and signer FK.
-20. `ApprovalQRCode` (`km_apr_qr`): Unique QR record per approved slot storing `sig_code`, signer identity, `approval_order`, and `approved_after_text` derived from actual workflow order.
+20. `ApprovalQRCode` (`km_apr_qr`): Unique QR record per approved slot storing `sig_code`, signer identity, `approval_order`, and `approved_after_text`.
 21. `FinalVerification` (`km_final_ver`): Unguessable token + HMAC-SHA256 signature issued strictly when all workflow steps reach `SELESAI`.
 22. `Notification` (`km_notif`): In-app notification inbox per User/Org/Official.
 23. `EmailLog` (`km_email_log`): Outbox pattern with unique `idempotency_key`, `pending` / `sent` / `failed`, `retry_count`, `error_message`.
 24. `AuditLog` (`km_audit_log`): Immutable security & workflow audit trail.
-25. `Facility` (`km_facility`): Campus venues (`Aula Budi Luhur`, `Auditorium Grha Mahardhika`, etc.).
+25. `Facility` (`km_facility`): Campus venues.
 26. `FacilityBooking` (`km_fac_booking`): Time-slot reservation created only when a letter reaches `SELESAI`.
 27. `CalendarEvent` (`km_cal_event`): Approved campus schedule entry visible on the master-detail calendar.
 
-## 3. MariaDB & Oracle Compatibility Rules
-- Every `db_table` identifier is `<= 24` characters (`km_*`) to remain compatible with all Oracle identifier length limits.
-- All text columns avoid Oracle reserved words (`number`, `date`, `comment`, `level`, `order`, `mode` -> mapped to `nomor`, `start_date`, `note`, `stage_order`, `approval_mode`).
-- Sequence assignment (`LetterNumberSequence`) and approval decisions wrap `transaction.atomic()` with `select_for_update()`.
+## 3. Aturan Kompatibilitas MariaDB 10.11 & Migration
+- Seluruh model menggunakan Django ORM standar dengan `BigAutoField` dan `utf8mb4`.
+- Penugasan nomor surat (`LetterNumberSequence`) dan keputusan persetujuan (`ApprovalDecision`) dibungkus `transaction.atomic()` + `select_for_update()`.
+- Jalankan migrasi dan lookup dasar tanpa data dummy:
+  ```bash
+  python manage.py migrate --noinput
+  python manage.py init_reference_data
+  ```
 
-## 4. Migration Procedure: MariaDB (Dev) to Oracle (OCI Production)
-1. Provision OCI Autonomous Database or Oracle BaseDB and execute `database/oracle/01_init.sql`.
-2. Download the OCI Wallet (if mTLS is required) and extract it to a secure mount path (`/etc/kometa/wallet` on the Render/worker host) or provide `ORACLE_DSN` + `ORACLE_PASSWORD` + `ORACLE_WALLET_PASSWORD`.
-3. Set production environment variables (`DB_ENGINE=oracle`, `ORACLE_USER`, `ORACLE_PASSWORD`, `ORACLE_DSN`, `ORACLE_WALLET_DIR`, `ORACLE_WALLET_PASSWORD`).
-4. Apply ORM schema migrations cleanly onto Oracle:
-   ```bash
-   python manage.py migrate --noinput
-   ```
-5. To transfer existing reference/master data from MariaDB to Oracle cleanly using Django serialization (never raw dialect dumps):
-   ```bash
-   # On MariaDB dev environment:
-   python manage.py dumpdata accounts organizations officials templates workflows calendar.Facility --indent 2 > kometa_master_export.json
+## 4. Backup & Restore Layerbase MariaDB
+```bash
+# Backup logical ke file SQL terkompresi:
+mariadb-dump -h cedar.cloud.layerbase.dev -P 31262 -u kometa_django -p \
+  --single-transaction --routines --triggers kometa_db | gzip > kometa_backup_$(date +%F).sql.gz
 
-   # On Oracle prod environment (after migrate):
-   python manage.py loaddata kometa_master_export.json
-   ```
-6. Reset Oracle identity sequences if explicit PKs were imported via `loaddata`:
-   ```bash
-   python manage.py sqlsequencereset accounts organizations officials templates workflows letters approvals notifications calendar | python manage.py dbshell
-   ```
+# Restore:
+gunzip -c kometa_backup_YYYY-MM-DD.sql.gz | mariadb -h cedar.cloud.layerbase.dev -P 31262 -u kometa_django -p kometa_db
+```

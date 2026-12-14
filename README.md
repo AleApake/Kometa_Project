@@ -9,11 +9,11 @@ Aplikasi web full-stack multi-user untuk pengelolaan surat kemahasiswaan, birokr
 
 ```text
 KOMETA/
-├── frontend/                  # Aplikasi React + Vite + TypeScript siap deploy ke Vercel
-├── backend/                   # Aplikasi Django + DRF + SimpleJWT + Celery + Swagger siap deploy ke Render
-├── database/                  # Mermaid ERD, SQL inisialisasi MariaDB 10.11 & Oracle OCI, dokumentasi migrasi
-├── docs/                      # 10 panduan lengkap instalasi, deployment, API, workflow, email, QR, testing
-├── src/ & server.ts           # Live AI Studio preview bundle (React + Express + SQLite fallback)
+├── frontend/                  # Aplikasi React + Vite + TypeScript siap deploy ke Vercel (https://kometa-nine.vercel.app)
+├── backend/                   # Aplikasi Django 5.2 + DRF + SimpleJWT + Swagger siap deploy ke Render
+├── database/                  # Mermaid ERD, SQL inisialisasi MariaDB 10.11, dokumentasi schema & backup
+├── docs/                      # Panduan lengkap instalasi, Layerbase, Render, Vercel, env vars, API, workflow, email, QR, testing
+├── src/ & server.ts           # Live AI Studio preview bundle (React + Express + SQLite preview)
 ├── README.md
 └── KOMETA_DEPLOYMENT_CHECKLIST.md
 ```
@@ -23,10 +23,8 @@ KOMETA/
 ## Teknologi Utama
 
 - **Frontend**: React 19, Vite, TypeScript, React Router, CSS Prototype14 (Light & Dark mode, ID & EN), `qrcode`, `jsqr`, `xlsx`.
-- **Backend**: Python 3.11+, Django 5.2, Django REST Framework, `djangorestframework-simplejwt`, `django-cors-headers`, `drf-spectacular` (Swagger/OpenAPI), `Celery` + `Redis`, `ReportLab` (PDF), `OpenPyXL` (Excel `.xlsx`), `qrcode` + `Pillow`.
-- **Database**:
-  - Development: **MariaDB 10.11** (`DB_ENGINE=mariadb`)
-  - Production: **Oracle Database pada OCI** (`DB_ENGINE=oracle`, driver `oracledb`)
+- **Backend**: Python 3.11+, Django 5.2, Django REST Framework, `djangorestframework-simplejwt`, `django-cors-headers`, `drf-spectacular` (Swagger/OpenAPI), `ReportLab` (PDF), `OpenPyXL` (Excel `.xlsx`), `qrcode` + `Pillow`.
+- **Database**: **MariaDB 10.11 (Layerbase)** melalui Django ORM (`PyMySQL` + `cryptography`, `DB_CONNECT_TIMEOUT=10`, `DB_CONN_MAX_AGE=60`, `TIME_ZONE=Asia/Jakarta`).
 - **Hosting Target**: **Vercel** (`frontend/`) & **Render** (`backend/`).
 
 ---
@@ -65,14 +63,15 @@ Aplikasi dimulai dari kondisi **nol data operasional** (belum ada akun pengguna,
 
 ## Dokumentasi Lengkap
 
-- [`docs/installation.md`](docs/installation.md) — Instalasi MariaDB 10.11, Django, Celery/Redis, Vite
-- [`docs/deployment_vercel.md`](docs/deployment_vercel.md) — Deployment Frontend ke Vercel
-- [`docs/deployment_render.md`](docs/deployment_render.md) — Deployment Backend & Worker ke Render
-- [`docs/deployment_oracle.md`](docs/deployment_oracle.md) — Deployment Oracle OCI & Wallet/TLS
+- [`docs/installation.md`](docs/installation.md) — Instalasi Lokal (MariaDB 10.11, Django, Vite)
+- [`docs/deployment_layerbase.md`](docs/deployment_layerbase.md) — Konfigurasi Layerbase MariaDB 10.11, SSL & Backup
+- [`docs/deployment_render.md`](docs/deployment_render.md) — Deployment Backend Django ke Render
+- [`docs/deployment_vercel.md`](docs/deployment_vercel.md) — Deployment Frontend React/Vite ke Vercel
+- [`docs/environment_variables.md`](docs/environment_variables.md) — Daftar Lengkap Environment Variables Render & Vercel
 - [`docs/api_documentation.md`](docs/api_documentation.md) — Spesifikasi REST API & Swagger
 - [`docs/workflow_documentation.md`](docs/workflow_documentation.md) — Birokrasi KBOM, 4 Lembar Pengesahan, Sequential & Parallel
 - [`docs/email_documentation.md`](docs/email_documentation.md) — Email SMTP Turn-Based & Outbox Idempotency
 - [`docs/qr_documentation.md`](docs/qr_documentation.md) — QR Persetujuan Per Pejabat & Verifikasi Final
 - [`docs/testing_documentation.md`](docs/testing_documentation.md) — Suite Pengujian Otomatis & Batasan Lingkungan
 - [`docs/troubleshooting.md`](docs/troubleshooting.md) — Penanganan Masalah Umum
-- [`database/database_documentation.md`](database/database_documentation.md) — ERD & Migrasi MariaDB -> Oracle
+- [`database/database_documentation.md`](database/database_documentation.md) — ERD & Skema Layerbase MariaDB 10.11

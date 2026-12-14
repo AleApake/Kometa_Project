@@ -74,7 +74,13 @@ class HealthCheckView(APIView):
                 {"status": "unhealthy", "database": False, "error": str(exc)},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
-        return Response({"status": "ok", "database": db_ok})
+        return Response(
+            {
+                "status": "ok",
+                "database": db_ok,
+                "engine": connections["default"].vendor,
+            }
+        )
 
 
 urlpatterns = [
